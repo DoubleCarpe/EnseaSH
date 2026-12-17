@@ -6,7 +6,9 @@
 
 #define INPUT_BUFFER_SIZE 1024
 
-int main (void){
+// Auxiliary functions
+
+void terminal(void){
     //First question: First message the user will see at opening our shell
     write(STDOUT_FILENO, "Bienvenue dans le shell ENSEA.\n", strlen("Bienvenue dans le shell ENSEA.\n"));
     write(STDOUT_FILENO, "Pour quitter, taper 'exit'.\n", strlen("Pour quitter, taper 'exit'.\n"));
@@ -62,6 +64,9 @@ int main (void){
             perror("fork");
         }
     }
+}
 
+int main (void){
+    terminal();
     return(0);
 }
