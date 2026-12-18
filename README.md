@@ -1,5 +1,7 @@
 # EnseaSH
 
+🇬🇧 *English version [below](#english-version).*
+
 Un micro shell écrit en C pour le TP de synthèse « Ensea in the Shell ».
 Il lit une commande, la lance, puis affiche dans le prompt comment elle s'est terminée et combien de temps elle a pris.
 
@@ -54,3 +56,64 @@ Jusqu'ici, la ligne entière était prise pour un nom de programme, donc `hostna
 - **Remplacer `execlp` par `execvp`**. La différence est la façon de passer les arguments : `execlp` les attend écrits un par un dans l'appel, donc en nombre fixé à la compilation, alors que `execvp` prend un tableau, dont la taille n'est connue qu'à l'exécution. C'est le seul des deux qui convient à un shell. Le `p` des deux signifie que le programme est cherché dans le `PATH`.
 
 Limite assumée : les guillemets ne sont pas interprétés (`echo "a b"` donne deux arguments).
+
+---
+
+# English version
+
+# EnseaSH
+
+A tiny shell written in C for the "Ensea in the Shell" project.
+It reads a command, runs it, and shows in the prompt how it ended and how long it took.
+
+The project is split into one file per question (`first_question.c` … `sixth_question.c`), each one starting from the previous one. To build the most advanced version:
+
+```
+gcc -Wall -Wextra sixth_question.c -o enseash
+./enseash
+```
+
+---
+
+## Question 1: welcome message and prompt
+
+We only use `write` on `STDOUT_FILENO`, as required: `printf` buffers its output and does not mix well with `read` and `write`. For the length of the messages we rely on `strlen` instead of counting characters by hand, so changing a text can't leave us with a wrong or truncated length.
+
+## Question 2: the read - eval - print loop
+
+The whole shell lives in a `terminal()` function, called by a minimal `main`. It is an infinite loop doing three things.
+
+- **Read** with `read` on standard input, into a buffer whose size is a named constant (`INPUT_BUFFER_SIZE`). We read `size - 1` bytes so there is always room for a final `'\0'`.
+- **Clean up** the line: `read` doesn't terminate the string and keeps the `'\n'` from the Enter key, so we remove it and add the `'\0'` ourselves. An empty line goes straight back to the prompt without starting any process.
+- **Execute** with `fork` then `execlp` in the child, and `wait` in the parent. A child is needed because `exec` replaces the running program: called directly, it would make the shell disappear. If `execlp` fails (unknown command), we print the reason with `perror` and the child ends with `exit`, otherwise we would end up with two shells reading the keyboard.
+
+## Question 3: leaving the shell
+
+Two ways out of the loop, both with a goodbye message:
+
+- `read` returns `0` when there is nothing left to read, which is what **Ctrl+D** does. We print a newline before "Bye bye...", otherwise the message sticks to the prompt.
+- The **`exit`** command is detected with a `strncmp` on the typed line, *before* creating any process: `exit` belongs to the shell itself, there is no program to run. The comparison covers the whole line, so `exitt` does not quit the shell. We use `strncmp` rather than `strcmp` to bound the read, as the subject asks.
+
+## Question 4: exit code in the prompt
+
+The prompt is no longer a fixed string: after each command, `build_prompt` rebuilds it from the `status` filled in by `wait`.
+
+- `WIFEXITED` / `WEXITSTATUS` if the program ended normally, we print `[exit:N]`.
+- `WIFSIGNALED` / `WTERMSIG` if it was killed by a signal, we print `[sign:N]`.
+
+We use the macros from `sys/wait.h` instead of decoding the status bits by hand, because the layout of the status is system-specific. The text is written with `snprintf` into a fixed-size buffer (`PROMPT_BUFFER_SIZE`), which can't overflow. At startup the prompt is simply `enseash % ` since no command has run yet.
+
+## Question 5: execution time
+
+We measure with `clock_gettime` and the `CLOCK_MONOTONIC` clock. It only moves forward, unlike the wall-clock time, which can be adjusted (time change, network sync) and skew a duration.
+
+The timer starts right **before the `fork`** and stops right **after the `wait`**, so it covers the whole life of the command. Both instants are `struct timespec` (seconds + nanoseconds): we subtract the seconds on one side, the nanoseconds on the other, and convert to milliseconds. The duration is then passed to `build_prompt`, which adds it to the prompt in both cases, normal exit or signal: `[exit:0 | 10ms]`, `[sign:9 | 5ms]`.
+
+## Question 6: commands with arguments
+
+Until now the whole line was taken as a program name, so `hostname -i` failed. Two changes are needed.
+
+- **Split the line** with `strtok`, in a `parse_arguments` function. It fills an array of pointers that point directly into pieces of the input buffer (no copy, no allocation) and ends it with `NULL`, as `exec` requires. The size is bounded by `MAX_ARGS`, with one slot always kept for the `NULL`. We split *before* the `fork`: if the line only contains spaces there is no command, so we go back to the prompt without creating a process.
+- **Replace `execlp` with `execvp`**. The difference is how arguments are passed: `execlp` expects them written one by one in the call, so their number is fixed at compile time, whereas `execvp` takes an array whose size is only known at run time. Only the latter suits a shell. In both, the `p` means the program is looked up in the `PATH`.
+
+Known limitation: quotes are not interpreted (`echo "a b"` gives two arguments).
