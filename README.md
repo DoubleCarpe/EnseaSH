@@ -5,10 +5,10 @@
 Un micro shell écrit en C pour le TP de synthèse « Ensea in the Shell ».
 Il lit une commande, la lance, puis affiche dans le prompt comment elle s'est terminée et combien de temps elle a pris.
 
-Le projet est découpé en un fichier par question (`first_question.c` … `sixth_question.c`), chacun repartant du précédent. Pour compiler la version la plus avancée :
+Le projet est découpé en un fichier par question (`first_question.c` … `seventh_question.c`), chacun repartant du précédent. Pour compiler la version la plus avancée :
 
 ```
-gcc -Wall -Wextra sixth_question.c -o enseash
+gcc -Wall -Wextra seventh_question.c -o enseash
 ./enseash
 ```
 
@@ -57,6 +57,19 @@ Jusqu'ici, la ligne entière était prise pour un nom de programme, donc `hostna
 
 Limite assumée : les guillemets ne sont pas interprétés (`echo "a b"` donne deux arguments).
 
+## Question 7 : redirections `<` et `>`
+
+Le programme lancé ne sait pas qu'il est redirigé : `ls` écrit toujours sur le descripteur 1 et `wc` lit toujours sur le 0. C'est donc au shell de changer ce vers quoi ces descripteurs pointent avant de lancer la commande. Le travail est réparti en deux fonctions, qui n'agissent pas au même endroit.
+
+- **`extract_redirections`, dans le père, avant le `fork`.** Elle parcourt le tableau d'arguments, repère `<` et `>`, mémorise le mot qui suit comme nom de fichier, puis retire les deux mots du tableau. Ainsi `ls > filelist.txt` devient `{"ls", NULL}` : la commande ne reçoit jamais les symboles de redirection, qui ne concernent que le shell. On fait cette analyse avant le `fork` pour qu'une ligne invalide (`ls >` sans nom de fichier) soit refusée sans créer de processus. La comparaison utilise `strncmp` avec une taille de 2, ce qui impose une égalité exacte : `<` est reconnu, mais pas un mot comme `<<` ou `<fichier`.
+- **`apply_redirections`, dans le fils, entre le `fork` et `execvp`.** Elle ouvre le fichier avec `open`, le branche sur l'entrée ou la sortie standard avec `dup2`, puis ferme le descripteur d'origine, devenu inutile. Le faire dans le fils est le point clé : le shell garde son propre clavier et son propre écran, et la redirection ne vaut que pour cette commande. Si `open` échoue (fichier à lire inexistant), le fils affiche l'erreur avec `perror` et se termine, ce qui donne `[exit:1]` dans le prompt.
+
+Pour `>`, le fichier est ouvert avec `O_WRONLY | O_CREAT | O_TRUNC` : créé s'il n'existe pas, vidé s'il existe, comme dans un shell classique. Les droits à la création (`0644`) sont une constante nommée, comme les symboles `<` et `>` eux-mêmes. Les deux redirections peuvent être combinées (`sort < in.txt > out.txt`), et si un symbole est répété, c'est le dernier fichier qui est utilisé.
+
+Les noms de fichiers sont remis à `NULL` à chaque tour de boucle, pour qu'une redirection ne se retrouve pas sur la commande suivante.
+
+Limite assumée : le découpage se fait sur les espaces, donc `ls>fichier` (sans espaces) n'est pas reconnu. Les exemples du sujet en utilisent toujours.
+
 ---
 
 # English version
@@ -66,10 +79,10 @@ Limite assumée : les guillemets ne sont pas interprétés (`echo "a b"` donne d
 A tiny shell written in C for the "Ensea in the Shell" project.
 It reads a command, runs it, and shows in the prompt how it ended and how long it took.
 
-The project is split into one file per question (`first_question.c` … `sixth_question.c`), each one starting from the previous one. To build the most advanced version:
+The project is split into one file per question (`first_question.c` … `seventh_question.c`), each one starting from the previous one. To build the most advanced version:
 
 ```
-gcc -Wall -Wextra sixth_question.c -o enseash
+gcc -Wall -Wextra seventh_question.c -o enseash
 ./enseash
 ```
 
@@ -117,3 +130,16 @@ Until now the whole line was taken as a program name, so `hostname -i` failed. T
 - **Replace `execlp` with `execvp`**. The difference is how arguments are passed: `execlp` expects them written one by one in the call, so their number is fixed at compile time, whereas `execvp` takes an array whose size is only known at run time. Only the latter suits a shell. In both, the `p` means the program is looked up in the `PATH`.
 
 Known limitation: quotes are not interpreted (`echo "a b"` gives two arguments).
+
+## Question 7: redirections `<` and `>`
+
+The launched program doesn't know it is being redirected: `ls` always writes to descriptor 1 and `wc` always reads from 0. So it is up to the shell to change what these descriptors point to before running the command. The work is split into two functions, which don't act in the same place.
+
+- **`extract_redirections`, in the parent, before the `fork`.** It walks through the argument array, spots `<` and `>`, remembers the word that follows as the file name, then removes both words from the array. So `ls > filelist.txt` becomes `{"ls", NULL}`: the command never receives the redirection symbols, which only concern the shell. We do this analysis before the `fork` so that an invalid line (`ls >` with no file name) is rejected without creating a process. The comparison uses `strncmp` with a size of 2, which forces an exact match: `<` is recognised, but a word like `<<` or `<file` is not.
+- **`apply_redirections`, in the child, between the `fork` and `execvp`.** It opens the file with `open`, plugs it onto standard input or output with `dup2`, then closes the original descriptor, which is no longer needed. Doing it in the child is the key point: the shell keeps its own keyboard and screen, and the redirection only applies to that one command. If `open` fails (a file to read doesn't exist), the child prints the error with `perror` and exits, which gives `[exit:1]` in the prompt.
+
+For `>`, the file is opened with `O_WRONLY | O_CREAT | O_TRUNC`: created if missing, emptied if it exists, like in a regular shell. The creation permissions (`0644`) are a named constant, as are the `<` and `>` symbols themselves. Both redirections can be combined (`sort < in.txt > out.txt`), and if a symbol is repeated, the last file is the one used.
+
+The file names are reset to `NULL` at each loop turn, so a redirection never leaks onto the next command.
+
+Known limitation: the line is split on spaces, so `ls>file` (without spaces) is not recognised. The examples in the subject always use spaces.
