@@ -19,7 +19,7 @@ void build_prompt(char *prompt, size_t size, int status, int time_exec)
     }
     else if (WIFSIGNALED(status)) // the program was killed by a signal
     {
-        snprintf(prompt, size, "enseash [sign:%d] %% ", WTERMSIG(status));
+        snprintf(prompt, size, "enseash [sign:%d | %dms] %% ", WTERMSIG(status), time_exec);
     }
 }
 
@@ -78,7 +78,7 @@ void terminal (void){
         }
 
         // Third question: "exit" command -> goodbye message and we go out of the loop
-        if (strcmp(input_buffer, "exit") == 0)
+        if (strncmp(input_buffer, "exit", INPUT_BUFFER_SIZE) == 0)
         {
             write(STDOUT_FILENO, "Bye bye...\n", strlen("Bye bye...\n"));
             break;
@@ -119,7 +119,6 @@ void terminal (void){
 }
 
 // Main function
-
 int main(void){
     terminal();
     return (0);

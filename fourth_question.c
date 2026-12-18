@@ -72,7 +72,7 @@ void terminal (void){
         }
 
         // Third question: "exit" command -> goodbye message and we go out of the loop
-        if (strcmp(input_buffer, "exit") == 0)
+        if (strncmp(input_buffer, "exit", INPUT_BUFFER_SIZE) == 0)
         {
             write(STDOUT_FILENO, "Bye bye...\n", strlen("Bye bye...\n"));
             break;
